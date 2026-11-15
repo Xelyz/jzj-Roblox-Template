@@ -546,14 +546,13 @@ function LeaderboardClient.ShowLeaderboard(initialBoard)
         size = UDim2.new(0, 260, 0, 66),
         backgroundColor = Colors.Paper,
         onClick = function()
-            Transition.run(function()
-                screenGui:Destroy()
-                SignalManager.GetBindable("LeaderboardClosed"):Fire()
-            end)
+            screenGui:Destroy()
+            SignalManager.GetBindable("LeaderboardClosed"):Fire()
         end,
     })
 
     screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    Transition.pop(screenGui)
     selectBoard(currentBoard)
 end
 

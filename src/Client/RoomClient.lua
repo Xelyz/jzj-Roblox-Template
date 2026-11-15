@@ -83,10 +83,8 @@ end
 
 -- 显示排行榜界面
 local function showLeaderboard()
-    Transition.run(function()
-        cleanupCurrentUI()
-        LeaderboardClient.ShowLeaderboard()
-    end)
+    cleanupCurrentUI()
+    LeaderboardClient.ShowLeaderboard()
 end
 
 -- ===============================
@@ -299,7 +297,8 @@ local function buildMainMenu()
 end
 
 local function createMainMenu()
-    Transition.run(buildMainMenu)
+    buildMainMenu()
+    Transition.pop(currentUI)
 end
 
 -- ===============================
@@ -528,11 +527,13 @@ local function buildRoomList()
 
     screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 
-    refreshRoomList()
+    -- 列表要等服务器返回，放到后台加载，界面先建好并播放入场动画
+    task.spawn(refreshRoomList)
 end
 
 function showRoomList()
-    Transition.run(buildRoomList)
+    buildRoomList()
+    Transition.pop(currentUI)
 end
 
 -- ===============================
@@ -964,9 +965,8 @@ local function buildRoomInterface(roomData)
 end
 
 function showRoomInterface(roomData)
-    Transition.run(function()
-        buildRoomInterface(roomData)
-    end)
+    buildRoomInterface(roomData)
+    Transition.pop(currentUI)
 end
 
 -- ===============================
@@ -1009,18 +1009,18 @@ LeaderboardClosed:Connect(function()
     createMainMenu()
 end)
 
--- 返回房间响应
+-- 返回房间响应：从对局回来，与开局对应使用大转场
 ReturnToRoomRequest:Connect(function(data)
-    if data.type == "return_to_room" and data.roomData then
-        currentRoomData = data.roomData
-        showRoomInterface(data.roomData)
-    elseif data.type == "return_to_main" then
-        createMainMenu()
-        if data.message then
-            UI.showToast(data.message, "warning", 3)
+    Transition.run(function()
+        if data.type == "return_to_room" and data.roomData then
+            currentRoomData = data.roomData
+            buildRoomInterface(data.roomData)
+        else
+            buildMainMenu()
         end
-    else
-        createMainMenu()
+    end)
+    if data.type == "return_to_main" and data.message then
+        UI.showToast(data.message, "warning", 3)
     end
 end)
 

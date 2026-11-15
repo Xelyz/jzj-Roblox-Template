@@ -166,6 +166,12 @@ function UI.createStage(screenGui, designSize)
     local scale = Instance.new("UIScale")
     scale.Parent = stage
 
+    -- 额外缩放倍率，供入场动画等临时缩放使用，不影响屏幕适配
+    local multiplier = Instance.new("NumberValue")
+    multiplier.Name = "ScaleMultiplier"
+    multiplier.Value = 1
+    multiplier.Parent = stage
+
     local function refresh()
         local screenSize = screenGui.AbsoluteSize
         if screenSize.X <= 0 or screenSize.Y <= 0 then
@@ -173,11 +179,12 @@ function UI.createStage(screenGui, designSize)
         end
         local factor = math.min(screenSize.X / designSize.X, screenSize.Y / designSize.Y)
         factor = math.max(factor, 0.35)
-        scale.Scale = factor
+        scale.Scale = factor * multiplier.Value
         stage.Size = UDim2.new(0, math.floor(screenSize.X / factor), 0, math.floor(screenSize.Y / factor))
     end
 
     screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh)
+    multiplier.Changed:Connect(refresh)
     screenGui.AncestryChanged:Connect(refresh)
     refresh()
     return stage

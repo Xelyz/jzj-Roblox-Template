@@ -313,6 +313,30 @@ function Transition.setEffect(newEffect)
     end)
 end
 
+-- 轻量入场：不遮屏，新界面的画布从略小、略低处弹到原位。用于菜单之间的普通切换。
+-- 大转场进行中时界面本就被遮住，不再播放。
+local POP_TIME = 0.24
+local POP_SCALE = 0.94
+local POP_OFFSET = 18
+
+function Transition.pop(screenGui)
+    if not screenGui or state ~= "idle" then
+        return
+    end
+    local info = TweenInfo.new(POP_TIME, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    for _, stage in ipairs(screenGui:GetChildren()) do
+        -- 只处理 UI.createStage 建的画布：动画改倍率，屏幕适配仍由画布自己计算
+        local multiplier = stage:IsA("GuiObject") and stage:FindFirstChild("ScaleMultiplier")
+        if multiplier and multiplier:IsA("NumberValue") then
+            local fitPosition = stage.Position
+            multiplier.Value = POP_SCALE
+            stage.Position = fitPosition + UDim2.fromOffset(0, POP_OFFSET)
+            TweenService:Create(multiplier, info, { Value = 1 }):Play()
+            TweenService:Create(stage, info, { Position = fitPosition }):Play()
+        end
+    end
+end
+
 function Transition.isActive()
     return state ~= "idle"
 end
