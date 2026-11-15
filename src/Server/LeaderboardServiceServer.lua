@@ -34,8 +34,18 @@ local BOARDS = {
     wins = { name = "wins", storeName = "WinsLeaderboard", field = "totalWins" },
     score = { name = "score", storeName = "HighScoreLeaderboard", field = "bestScore" },
 }
-LeaderboardService.Boards = { "wins", "score" }
-LeaderboardService.DefaultBoard = "wins"
+-- 宿主通过 Config.leaderboard.boards 选择启用哪些榜；未启用的榜不接受写入
+LeaderboardService.Boards = {}
+for _, boardName in ipairs(leaderboardConfig.boards or { "wins", "score" }) do
+    if BOARDS[boardName] and not table.find(LeaderboardService.Boards, boardName) then
+        table.insert(LeaderboardService.Boards, boardName)
+    end
+end
+if #LeaderboardService.Boards == 0 then
+    LeaderboardService.Boards = { "wins" }
+end
+LeaderboardService.DefaultBoard = LeaderboardService.Boards[1]
+local SCORE_ENABLED = table.find(LeaderboardService.Boards, "score") ~= nil
 
 for _, board in pairs(BOARDS) do
     board.store = nil -- OrderedDataStore
@@ -170,7 +180,9 @@ local function updatePlayerLeaderstats(player)
 
     ensureValue(leaderstats, "IntValue", "Wins").Value = stats.totalWins
     ensureValue(leaderstats, "StringValue", "WinRate").Value = string.format("%.1f%%", stats.winRatio * 100)
-    ensureValue(leaderstats, "IntValue", "Best").Value = stats.bestScore
+    if SCORE_ENABLED then
+        ensureValue(leaderstats, "IntValue", "Best").Value = stats.bestScore
+    end
 end
 
 local function readStoredStats(userId)
@@ -342,6 +354,9 @@ end
 
 -- 记录一局的最终得分（单人、多人都可调用），只保留历史最高分
 function LeaderboardService.RecordScore(player, score)
+    if not SCORE_ENABLED then
+        return false
+    end
     score = tonumber(score)
     if not score or score ~= score or score <= 0 or score == math.huge then
         return false

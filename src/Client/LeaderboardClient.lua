@@ -7,6 +7,7 @@ local LocalPlayer = Players.LocalPlayer
 
 local SignalManager = require(script.Parent.Parent.SignalManager)
 local UI = require(script.Parent.ClientUIUtils)
+local Config = require(script.Parent.Parent.Config)
 local Transition = require(script.Parent.Transition)
 
 local Colors = UI.Colors
@@ -53,7 +54,7 @@ local function normalizeEntry(data)
 end
 
 -- 每张榜的显示方式：页签名、表格列、"我的排名"中的四个数值块
-local BOARD_ORDER = { "wins", "score" }
+local ALL_BOARDS = { "wins", "score" }
 local BOARD_VIEWS = {
     wins = {
         tab = "Wins",
@@ -148,6 +149,17 @@ local function createStat(parent, name, order)
     return title, value
 end
 
+-- 按宿主配置筛选页签，顺序跟随配置
+local BOARD_ORDER = {}
+for _, boardName in ipairs((Config.leaderboard and Config.leaderboard.boards) or ALL_BOARDS) do
+    if BOARD_VIEWS[boardName] and not table.find(BOARD_ORDER, boardName) then
+        table.insert(BOARD_ORDER, boardName)
+    end
+end
+if #BOARD_ORDER == 0 then
+    BOARD_ORDER = { "wins" }
+end
+
 -- 显示排行榜界面
 function LeaderboardClient.ShowLeaderboard(initialBoard)
     local existingGui = LocalPlayer.PlayerGui:FindFirstChild("LeaderboardGui")
@@ -191,6 +203,8 @@ function LeaderboardClient.ShowLeaderboard(initialBoard)
         horizontalAlignment = Enum.HorizontalAlignment.Right,
     })
     local tabButtons = {}
+    -- 只有一张榜时不需要页签
+    tabBar.Visible = #BOARD_ORDER > 1
 
     local content = UI.createFrame({
         name = "Content",
