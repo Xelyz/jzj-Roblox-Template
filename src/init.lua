@@ -34,6 +34,7 @@ elseif RunService:IsClient() then
     M.UI = require(script.Client.ClientUIUtils)
     M.SignalManager = require(script.SignalManager)
     M.MatchStateClient = require(script.Client.MatchStateClient)
+    M.Transition = require(script.Client.Transition)
 
     -- UI and logic modules
     require(script.Client.BackgroundManager)

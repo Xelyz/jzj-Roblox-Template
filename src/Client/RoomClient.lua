@@ -20,6 +20,7 @@ local ReturnToRoomRequest = SignalManager.GetRemote("ReturnToRoomRequest")
 local ClientMatchState = require(script.Parent.MatchStateClient)
 local LeaderboardClient = require(script.Parent.LeaderboardClient)
 local UI = require(script.Parent.ClientUIUtils)
+local Transition = require(script.Parent.Transition)
 local Config = require(script.Parent.Parent.Config)
 
 local Colors = UI.Colors
@@ -82,91 +83,132 @@ end
 
 -- 显示排行榜界面
 local function showLeaderboard()
-    cleanupCurrentUI()
-    LeaderboardClient.ShowLeaderboard()
+    Transition.run(function()
+        cleanupCurrentUI()
+        LeaderboardClient.ShowLeaderboard()
+    end)
 end
 
 -- ===============================
 -- 主菜单
 -- ===============================
 
-local function createMainMenu()
+-- 主菜单右侧留给宿主游戏的展示位。宿主监听 MainMenuCreated，或在启动时查找
+-- PlayerGui.RoomSystemGui 下名为 MenuShowcase 的 Frame，在里面画自己的游戏插图。
+local MainMenuCreated = SignalManager.GetBindable("MainMenuCreated")
+
+-- 带描边和硬阴影的大标题字
+local function createDisplayText(config)
+    local holder = UI.createFrame({
+        name = config.name or "DisplayText",
+        parent = config.parent,
+        anchorPoint = config.anchorPoint,
+        position = config.position,
+        size = config.size,
+        backgroundTransparency = 1,
+        layoutOrder = config.layoutOrder,
+    })
+    local depth = config.depth or 6
+    for _, layer in ipairs({ "Shadow", "Face" }) do
+        local isShadow = layer == "Shadow"
+        local label = UI.createLabel({
+            name = layer,
+            parent = holder,
+            text = config.text,
+            position = UDim2.new(0, 0, 0, isShadow and depth or 0),
+            size = UDim2.new(1, 0, 1, 0),
+            textSize = config.textSize,
+            textScaled = true,
+            font = Fonts.Display,
+            textColor = isShadow and Colors.Shadow or config.textColor,
+            textXAlignment = config.textXAlignment,
+            zIndex = isShadow and 1 or 2,
+        })
+        if isShadow then
+            label.TextTransparency = 0.45
+        end
+        local stroke = Instance.new("UIStroke")
+        stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+        stroke.Thickness = config.strokeThickness or 4
+        stroke.Color = Colors.Ink
+        stroke.Transparency = isShadow and 0.45 or 0
+        stroke.Parent = label
+    end
+    return holder
+end
+
+local function buildMainMenu()
     cleanupCurrentUI()
 
     local screenGui, stage = createScreenRoot("RoomSystemGui")
     currentUI = screenGui
 
+    -- 左栏：标题、标语、菜单按钮
     local column = UI.createFrame({
         name = "MenuColumn",
         parent = stage,
-        anchorPoint = Vector2.new(0.5, 0.5),
-        position = UDim2.new(0.5, 0, 0.5, 0),
-        size = UDim2.new(0, 560, 0, 600),
+        anchorPoint = Vector2.new(0, 0.5),
+        position = UDim2.new(0, 96, 0.5, 0),
+        size = UDim2.new(0, 520, 0, 600),
         backgroundTransparency = 1,
     })
+    UI.addList(column, { padding = 0, verticalAlignment = Enum.VerticalAlignment.Center })
 
-    -- 游戏盒盖式标题牌
-    local lid = UI.createPanel({
-        name = "TitlePlate",
-        parent = column,
-        size = UDim2.new(1, 0, 0, 200),
-        backgroundColor = Colors.Honey,
-        depth = 8,
-        cornerRadius = UDim.new(0, 20),
-    })
-    local inner = UI.createFrame({
-        name = "InnerBorder",
-        parent = lid,
-        anchorPoint = Vector2.new(0.5, 0.5),
-        position = UDim2.new(0.5, 0, 0.5, 0),
-        size = UDim2.new(1, -20, 1, -20),
-        backgroundTransparency = 1,
-        zIndex = 3,
-    })
-    UI.addCorner(inner, UDim.new(0, 14))
-    UI.addStroke(inner, 2, Colors.HoneyDark)
-
-    UI.createLabel({
+    createDisplayText({
         name = "TitleLabel",
+        parent = column,
         text = Config.game.name,
-        parent = lid,
-        position = UDim2.new(0, 30, 0, 26),
-        size = UDim2.new(1, -60, 0, 100),
-        textSize = 64,
-        font = Fonts.Display,
-        textColor = Colors.Ink,
-        textScaled = true,
-        zIndex = 3,
-    })
-    UI.createLabel({
-        name = "SubtitleLabel",
-        text = "Welcome, " .. LocalPlayer.DisplayName,
-        parent = lid,
-        position = UDim2.new(0, 30, 0, 130),
-        size = UDim2.new(1, -60, 0, 36),
-        textSize = 22,
-        font = Fonts.Bold,
-        textColor = Colors.Ink,
-        textScaled = true,
-        zIndex = 3,
+        size = UDim2.new(1, 0, 0, 200),
+        textSize = 104,
+        textColor = Colors.Honey,
+        textXAlignment = Enum.TextXAlignment.Left,
+        strokeThickness = 5,
+        depth = 8,
+        layoutOrder = 1,
     })
 
-    -- 菜单按钮
+    local tagline = Config.game.tagline
+    if tagline and tagline ~= "" then
+        UI.createLabel({
+            name = "TaglineLabel",
+            parent = column,
+            text = tagline,
+            size = UDim2.new(1, 0, 0, 64),
+            textSize = 26,
+            font = Fonts.Bold,
+            textColor = Colors.PaperDeep,
+            textXAlignment = Enum.TextXAlignment.Left,
+            textYAlignment = Enum.TextYAlignment.Top,
+            layoutOrder = 2,
+        })
+    end
+
+    UI.createFrame({
+        name = "Gap",
+        parent = column,
+        size = UDim2.new(1, 0, 0, 24),
+        backgroundTransparency = 1,
+        layoutOrder = 3,
+    })
+
     local buttonList = UI.createFrame({
         name = "CenterPanel",
         parent = column,
-        position = UDim2.new(0.5, 0, 0, 240),
-        anchorPoint = Vector2.new(0.5, 0),
-        size = UDim2.new(0, 420, 0, 330),
+        size = UDim2.new(0, 400, 0, 0),
         backgroundTransparency = 1,
+        layoutOrder = 4,
     })
-    UI.addList(buttonList, { padding = 18, horizontalAlignment = Enum.HorizontalAlignment.Center })
+    buttonList.AutomaticSize = Enum.AutomaticSize.Y
+    UI.addList(buttonList, { padding = 14 })
 
     local buttons = {
         {
             name = "CreateRoomButton",
             text = "Create Room",
-            backgroundColor = Colors.Green,
+            backgroundColor = Colors.Honey,
+            size = UDim2.new(1, 0, 0, 84),
+            textSize = 36,
+            depth = 7,
             onClick = function()
                 RoomCreateRequest:FireServer()
             end,
@@ -191,12 +233,22 @@ local function createMainMenu()
 
     for index, buttonConfig in ipairs(buttons) do
         buttonConfig.parent = buttonList
-        buttonConfig.size = UDim2.new(1, 0, 0, 78)
-        buttonConfig.textSize = 32
-        buttonConfig.depth = 6
+        buttonConfig.size = buttonConfig.size or UDim2.new(1, 0, 0, 68)
+        buttonConfig.textSize = buttonConfig.textSize or 28
+        buttonConfig.depth = buttonConfig.depth or 6
         buttonConfig.layoutOrder = index
         UI.createButton(buttonConfig)
     end
+
+    -- 右侧：宿主游戏的展示位
+    local showcase = UI.createFrame({
+        name = "MenuShowcase",
+        parent = stage,
+        anchorPoint = Vector2.new(1, 0.5),
+        position = UDim2.new(1, -80, 0.5, 0),
+        size = UDim2.new(0, 560, 0, 560),
+        backgroundTransparency = 1,
+    })
 
     -- 左下角玩家名牌
     local badge = UI.createPanel({
@@ -243,6 +295,11 @@ local function createMainMenu()
     })
 
     screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    MainMenuCreated:Fire(showcase)
+end
+
+local function createMainMenu()
+    Transition.run(buildMainMenu)
 end
 
 -- ===============================
@@ -367,7 +424,7 @@ local function createRoomListItem(parent, roomData, index)
     end
 end
 
-function showRoomList()
+local function buildRoomList()
     cleanupCurrentUI()
 
     local screenGui, stage = createScreenRoot("RoomListGui")
@@ -474,6 +531,10 @@ function showRoomList()
     refreshRoomList()
 end
 
+function showRoomList()
+    Transition.run(buildRoomList)
+end
+
 -- ===============================
 -- 房间内界面
 -- ===============================
@@ -482,8 +543,18 @@ local function isRoomHost(roomData, userId)
     return roomData.host ~= nil and roomData.host.userId == userId
 end
 
--- 玩家座位卡片
+-- 座位卡片底部的状态条
+local SEAT_STATUS = {
+    host = { text = "HOST", color = Colors.Honey },
+    ready = { text = "READY", color = Colors.Green },
+    waiting = { text = "NOT READY", color = Colors.PaperDeep },
+}
+
+-- 玩家座位卡片：头像、名字，底部状态条。房主金边，自己的头像蓝圈。
 local function createPlayerCard(parent, playerData, index, isHost)
+    local isSelf = playerData.userId == LocalPlayer.UserId
+    local status = isHost and SEAT_STATUS.host or (playerData.isReady and SEAT_STATUS.ready or SEAT_STATUS.waiting)
+
     local card = UI.createFrame({
         name = "PlayerCard",
         parent = parent,
@@ -492,140 +563,255 @@ local function createPlayerCard(parent, playerData, index, isHost)
         cornerRadius = UDim.new(0, 14),
         layoutOrder = index,
     })
-    UI.addStroke(card, isHost and 4 or 2, isHost and Colors.HoneyDark or Colors.Outline)
+    card.ClipsDescendants = true
+    UI.addStroke(card, isHost and 4 or 3, isHost and Colors.HoneyDark or Colors.Outline)
 
-    -- 房主标识
-    if isHost then
-        UI.createPill({
-            name = "HostLabel",
-            parent = card,
-            text = "★ Host",
-            anchorPoint = Vector2.new(0.5, 0.5),
-            position = UDim2.new(0.5, 0, 0, 0),
-            size = UDim2.new(0, 92, 0, 28),
-            backgroundColor = Colors.Honey,
-            zIndex = 3,
-        })
-    end
-
-    -- 头像位于卡片正中，名字在上，准备状态在下
+    -- 头像
     local avatar = UI.createAvatarImage({
         parent = card,
         userId = playerData.userId,
-        anchorPoint = Vector2.new(0.5, 0.5),
-        position = UDim2.new(0.5, 0, 0.5, 0),
-        size = UDim2.new(0.7, 0, 0.48, 0),
+        anchorPoint = Vector2.new(0.5, 0),
+        position = UDim2.new(0.5, 0, 0, 16),
+        size = UDim2.new(1, -32, 1, -100),
         strokeThickness = 3,
+        zIndex = 2,
     })
-    if playerData.userId == LocalPlayer.UserId then
+    if isSelf then
         UI.setAvatarRing(avatar, Colors.Blue, 4)
     end
 
+    -- 名字
     UI.createLabel({
         name = "NameLabel",
-        text = playerData.displayName .. (playerData.userId == LocalPlayer.UserId and " (You)" or ""),
+        text = playerData.displayName,
         parent = card,
         anchorPoint = Vector2.new(0.5, 1),
-        position = UDim2.new(0.5, 0, 0.25, -2),
-        size = UDim2.new(1, -16, 0.14, 0),
-        textSize = 20,
+        position = UDim2.new(0.5, 0, 1, -42),
+        size = UDim2.new(1, -20, 0, 34),
+        textSize = 22,
         font = Fonts.Bold,
         textScaled = true,
+        truncate = true,
+        zIndex = 2,
     })
 
-    -- 准备状态；房主无需准备，视为已准备
-    local readyText, readyColor
-    if isHost or playerData.isReady then
-        readyText, readyColor = "✓ Ready", Colors.Green
-    else
-        readyText, readyColor = "Not Ready", Colors.PaperDeep
-    end
-    UI.createPill({
-        name = "ReadyLabel",
+    -- 底部状态条
+    local strip = UI.createFrame({
+        name = "StatusStrip",
         parent = card,
-        text = readyText,
-        anchorPoint = Vector2.new(0.5, 0),
-        position = UDim2.new(0.5, 0, 0.75, 6),
-        size = UDim2.new(0.7, 0, 0, 30),
-        textSize = 17,
-        backgroundColor = readyColor,
+        anchorPoint = Vector2.new(0, 1),
+        position = UDim2.new(0, 0, 1, 0),
+        size = UDim2.new(1, 0, 0, 36),
+        backgroundColor = status.color,
+        zIndex = 2,
     })
+    UI.createFrame({
+        name = "StripEdge",
+        parent = strip,
+        size = UDim2.new(1, 0, 0, 3),
+        backgroundColor = isHost and Colors.HoneyDark or Colors.Outline,
+        zIndex = 3,
+    })
+    UI.createLabel({
+        name = "ReadyLabel",
+        parent = strip,
+        text = status.text,
+        position = UDim2.new(0, 0, 0, 3),
+        size = UDim2.new(1, 0, 1, -3),
+        textSize = 18,
+        font = Fonts.Display,
+        textColor = UI.textColorFor(status.color),
+        zIndex = 3,
+    })
+
+    -- 自己的卡片右上角标 YOU
+    if isSelf then
+        UI.createPill({
+            name = "YouLabel",
+            parent = card,
+            text = "YOU",
+            anchorPoint = Vector2.new(1, 0),
+            position = UDim2.new(1, -8, 0, 8),
+            size = UDim2.new(0, 52, 0, 24),
+            textSize = 14,
+            backgroundColor = Colors.Blue,
+            zIndex = 4,
+        })
+    end
 end
 
--- 空座位
+-- 空座位：半透明纸面，中间一个虚线感的空头像位
 local function createEmptySeat(parent, index)
     local seat = UI.createFrame({
         name = "EmptySeat",
         parent = parent,
-        backgroundColor = Colors.PaperDark,
-        backgroundTransparency = 0.35,
+        backgroundColor = Colors.Paper,
+        backgroundTransparency = 0.82,
         corner = true,
         cornerRadius = UDim.new(0, 14),
         layoutOrder = index,
     })
-    UI.addStroke(seat, 2, Colors.InkSoft, 0.5)
+    UI.addStroke(seat, 3, Colors.PaperDeep, 0.55)
+
+    local slot = UI.createFrame({
+        name = "AvatarSlot",
+        parent = seat,
+        anchorPoint = Vector2.new(0.5, 0),
+        position = UDim2.new(0.5, 0, 0, 16),
+        size = UDim2.new(1, -32, 1, -100),
+        backgroundTransparency = 1,
+    })
+    local circle = UI.createFrame({
+        name = "Circle",
+        parent = slot,
+        anchorPoint = Vector2.new(0.5, 0.5),
+        position = UDim2.new(0.5, 0, 0.5, 0),
+        backgroundColor = Colors.Shadow,
+        backgroundTransparency = 0.75,
+        corner = true,
+        cornerRadius = UDim.new(0.5, 0),
+    })
+    local aspect = Instance.new("UIAspectRatioConstraint")
+    aspect.AspectType = Enum.AspectType.FitWithinMaxSize
+    aspect.Parent = circle
+    UI.addStroke(circle, 3, Colors.PaperDeep, 0.55)
+    UI.createLabel({
+        name = "PlusLabel",
+        parent = circle,
+        text = "+",
+        size = UDim2.new(1, 0, 1, 0),
+        textSize = 56,
+        textScaled = true,
+        font = Fonts.Display,
+        textColor = Colors.PaperDeep,
+    }).TextTransparency = 0.4
+
     UI.createLabel({
         name = "SeatLabel",
         parent = seat,
         text = "Open Seat",
+        anchorPoint = Vector2.new(0.5, 1),
+        position = UDim2.new(0.5, 0, 1, -24),
+        size = UDim2.new(1, -20, 0, 30),
         textSize = 20,
         font = Fonts.Bold,
-        textColor = Colors.InkSoft,
-    })
+        textColor = Colors.PaperDeep,
+    }).TextTransparency = 0.25
 end
 
-function showRoomInterface(roomData)
+local function buildRoomInterface(roomData)
     cleanupCurrentUI()
     currentRoomData = roomData
 
     local screenGui, stage = createScreenRoot("RoomInterfaceGui")
     currentUI = screenGui
 
-    local subtitle = createPageHeading(stage, "Room: " .. roomData.name, "")
-
-    -- 玩家座位面板
-    local playersPanel = UI.createPanel({
-        name = "PlayersFrame",
-        parent = stage,
-        anchorPoint = Vector2.new(0.5, 0),
-        position = UDim2.new(0.5, 0, 0, 130),
-        size = UDim2.new(0, 1000, 1, -260),
-    })
-
-    local seatsFrame = UI.createFrame({
-        name = "Seats",
-        parent = playersPanel,
-        size = UDim2.new(1, -40, 1, -44),
-        position = UDim2.new(0, 20, 0, 26),
-        backgroundTransparency = 1,
-        zIndex = 3,
-    })
     local maxSeats = math.max(roomData.maxPlayers or Config.game.maxPlayers, 1)
     local columns = math.min(maxSeats, 4)
     local rows = math.ceil(maxSeats / columns)
+
+    -- 顶部：房名牌
+    local plate = UI.createPanel({
+        name = "RoomPlate",
+        parent = stage,
+        anchorPoint = Vector2.new(0.5, 0),
+        position = UDim2.new(0.5, 0, 0, 20),
+        size = UDim2.new(0, 560, 0, 96),
+        backgroundColor = Colors.Honey,
+        depth = 6,
+        cornerRadius = UDim.new(0, 18),
+    })
+    UI.createLabel({
+        name = "TitleLabel",
+        parent = plate,
+        text = roomData.name,
+        position = UDim2.new(0, 24, 0, 8),
+        size = UDim2.new(1, -48, 0, 46),
+        textSize = 38,
+        textScaled = true,
+        font = Fonts.Display,
+        zIndex = 3,
+    })
+    local subtitle = UI.createLabel({
+        name = "SubtitleLabel",
+        parent = plate,
+        text = "",
+        position = UDim2.new(0, 24, 0, 54),
+        size = UDim2.new(1, -48, 0, 24),
+        textSize = 19,
+        font = Fonts.Bold,
+        textColor = Colors.Ink,
+        zIndex = 3,
+    })
+
+    -- 中部：座位面板
+    local seatsPanel = UI.createPanel({
+        name = "PlayersFrame",
+        parent = stage,
+        anchorPoint = Vector2.new(0.5, 0),
+        position = UDim2.new(0.5, 0, 0, 136),
+        size = UDim2.new(0, 1040, 1, -270),
+        backgroundColor = Colors.Table,
+        strokeColor = Colors.Shadow,
+        depth = 6,
+        cornerRadius = UDim.new(0, 20),
+    })
+    -- 桌面毛毡：深色面板内再嵌一层略亮的底
+    local felt = UI.createFrame({
+        name = "Felt",
+        parent = seatsPanel,
+        anchorPoint = Vector2.new(0.5, 0.5),
+        position = UDim2.new(0.5, 0, 0.5, 0),
+        size = UDim2.new(1, -20, 1, -20),
+        backgroundColor = UI.lighten(Colors.Table, 0.06),
+        corner = true,
+        cornerRadius = UDim.new(0, 14),
+        zIndex = 2,
+    })
+    UI.addStroke(felt, 2, Colors.Shadow, 0.4)
+
+    local seatsFrame = UI.createFrame({
+        name = "Seats",
+        parent = felt,
+        anchorPoint = Vector2.new(0.5, 0.5),
+        position = UDim2.new(0.5, 0, 0.5, 0),
+        size = UDim2.new(1, -40, 1, -40),
+        backgroundTransparency = 1,
+        zIndex = 3,
+    })
     local grid = Instance.new("UIGridLayout")
-    grid.CellPadding = UDim2.new(0, 18, 0, 22)
-    grid.CellSize = UDim2.new(1 / columns, -18, 1 / rows, -22)
+    grid.CellPadding = UDim2.new(0, 20, 0, 20)
+    grid.CellSize = UDim2.new(1 / columns, -20 * (columns - 1) / columns, 1 / rows, -20 * (rows - 1) / rows)
     grid.HorizontalAlignment = Enum.HorizontalAlignment.Center
     grid.VerticalAlignment = Enum.VerticalAlignment.Center
     grid.SortOrder = Enum.SortOrder.LayoutOrder
     grid.Parent = seatsFrame
+    -- 单行座位不要拉得太高
+    if rows == 1 then
+        local cellLimit = Instance.new("UIAspectRatioConstraint")
+        cellLimit.AspectRatio = 0.8
+        cellLimit.AspectType = Enum.AspectType.FitWithinMaxSize
+        cellLimit.Parent = grid
+    end
 
-    -- 底部按钮
-    local buttonFrame = UI.createFrame({
+    -- 底部：离开、状态提示、主操作
+    local bottomBar = UI.createFrame({
         name = "ButtonFrame",
         parent = stage,
         anchorPoint = Vector2.new(0.5, 1),
-        position = UDim2.new(0.5, 0, 1, -28),
-        size = UDim2.new(0, 1000, 0, 74),
+        position = UDim2.new(0.5, 0, 1, -24),
+        size = UDim2.new(0, 1040, 0, 80),
         backgroundTransparency = 1,
     })
 
     local leaveButton = UI.createButton({
         name = "LeaveButton",
-        text = "Leave Room",
-        parent = buttonFrame,
-        size = UDim2.new(0, 230, 1, 0),
+        text = "Leave",
+        parent = bottomBar,
+        anchorPoint = Vector2.new(0, 0.5),
+        position = UDim2.new(0, 0, 0.5, 0),
+        size = UDim2.new(0, 180, 0, 68),
+        textSize = 26,
         backgroundColor = Colors.Red,
         onClick = function()
             RoomLeaveRequest:FireServer()
@@ -634,13 +820,49 @@ function showRoomInterface(roomData)
     })
     leaveButton:SetAttribute("buttonType", "leave")
 
+    -- 状态提示条
+    local hintBody = UI.createPanel({
+        name = "HintPanel",
+        parent = bottomBar,
+        anchorPoint = Vector2.new(0, 0.5),
+        position = UDim2.new(0, 200, 0.5, 0),
+        size = UDim2.new(0, 480, 0, 64),
+        depth = 4,
+        cornerRadius = UDim.new(0, 32),
+    })
+    local readyCount = UI.createPill({
+        name = "ReadyCount",
+        parent = hintBody,
+        text = "",
+        anchorPoint = Vector2.new(0, 0.5),
+        position = UDim2.new(0, 10, 0.5, 0),
+        size = UDim2.new(0, 96, 0, 40),
+        textSize = 20,
+        font = Fonts.Display,
+        zIndex = 3,
+    })
+    local hintLabel = UI.createLabel({
+        name = "HintLabel",
+        parent = hintBody,
+        text = "",
+        position = UDim2.new(0, 120, 0, 0),
+        size = UDim2.new(1, -140, 1, 0),
+        textSize = 20,
+        textScaled = true,
+        font = Fonts.Bold,
+        textXAlignment = Enum.TextXAlignment.Left,
+        zIndex = 3,
+    })
+
     local readyButton = UI.createButton({
         name = "ReadyButton",
         text = "Ready",
-        parent = buttonFrame,
-        anchorPoint = Vector2.new(0.5, 0),
-        position = UDim2.new(0.5, 0, 0, 0),
-        size = UDim2.new(0, 300, 1, 0),
+        parent = bottomBar,
+        anchorPoint = Vector2.new(1, 0.5),
+        position = UDim2.new(1, 0, 0.5, 0),
+        size = UDim2.new(0, 340, 0, 76),
+        textSize = 34,
+        depth = 7,
         backgroundColor = Colors.Green,
         onClick = function()
             RoomPlayerReady:FireServer()
@@ -651,12 +873,13 @@ function showRoomInterface(roomData)
     local startButton = UI.createButton({
         name = "StartButton",
         text = "Start Game",
-        parent = buttonFrame,
-        anchorPoint = Vector2.new(1, 0),
-        position = UDim2.new(1, 0, 0, 0),
-        size = UDim2.new(0, 330, 1, 0),
-        backgroundColor = Colors.Green,
-        textScaled = true,
+        parent = bottomBar,
+        anchorPoint = Vector2.new(1, 0.5),
+        position = UDim2.new(1, 0, 0.5, 0),
+        size = UDim2.new(0, 340, 0, 76),
+        textSize = 34,
+        depth = 7,
+        backgroundColor = Colors.Honey,
         onClick = function()
             if currentRoomData and isRoomHost(currentRoomData, LocalPlayer.UserId) then
                 RoomStartGame:FireServer(currentRoomData.id)
@@ -680,41 +903,54 @@ function showRoomInterface(roomData)
             createEmptySeat(seatsFrame, i)
         end
 
-        subtitle.Text = string.format("%d / %d players", #data.players, data.maxPlayers or maxSeats)
+        local playerCount = #data.players
+        local hostName = data.host and (data.host.displayName or data.host.name) or "—"
+        subtitle.Text = string.format("Host: %s  ·  %d / %d players", hostName, playerCount, data.maxPlayers or maxSeats)
 
         local isHost = isRoomHost(data, LocalPlayer.UserId)
-        local hasEnoughPlayers = #data.players >= Config.game.minPlayers
+        local hasEnoughPlayers = playerCount >= Config.game.minPlayers
 
-        -- 统计未准备的非房主玩家
-        local notReadyCount = 0
+        -- 房主无需准备，计入已准备
+        local readyPlayers = 0
+        local localPlayerReady = false
         for _, playerData in ipairs(data.players) do
-            if not isRoomHost(data, playerData.userId) and not playerData.isReady then
-                notReadyCount = notReadyCount + 1
+            if isRoomHost(data, playerData.userId) or playerData.isReady then
+                readyPlayers = readyPlayers + 1
+            end
+            if playerData.userId == LocalPlayer.UserId then
+                localPlayerReady = playerData.isReady or false
             end
         end
+        local notReadyCount = playerCount - readyPlayers
         local allPlayersReady = notReadyCount == 0
+
+        UI.setPill(readyCount, string.format("%d/%d", readyPlayers, playerCount),
+            allPlayersReady and Colors.Green or Colors.PaperDark)
+
+        local hint
+        if not hasEnoughPlayers then
+            local missing = Config.game.minPlayers - playerCount
+            hint = string.format("Waiting for %d more player%s to join", missing, missing == 1 and "" or "s")
+        elseif not allPlayersReady then
+            if isHost then
+                hint = string.format("Waiting for %d player%s to get ready", notReadyCount, notReadyCount == 1 and "" or "s")
+            elseif localPlayerReady then
+                hint = "You're ready. Waiting for others..."
+            else
+                hint = "Press Ready when you're set!"
+            end
+        elseif isHost then
+            hint = "Everyone is ready. Start the game!"
+        else
+            hint = "Everyone is ready. Waiting for the host..."
+        end
+        hintLabel.Text = hint
 
         startButton.Visible = isHost
         UI.setButtonEnabled(startButton, isHost and hasEnoughPlayers and allPlayersReady)
-        if isHost then
-            if not hasEnoughPlayers then
-                UI.setButtonText(startButton, string.format("Need %d players", Config.game.minPlayers))
-            elseif not allPlayersReady then
-                UI.setButtonText(startButton, string.format("Waiting for %d players to be ready", notReadyCount))
-            else
-                UI.setButtonText(startButton, "Start Game")
-            end
-        end
 
         readyButton.Visible = not isHost
         if not isHost then
-            local localPlayerReady = false
-            for _, playerData in ipairs(data.players) do
-                if playerData.userId == LocalPlayer.UserId then
-                    localPlayerReady = playerData.isReady or false
-                    break
-                end
-            end
             UI.setButtonText(readyButton, localPlayerReady and "Cancel Ready" or "Ready")
             UI.styleButton(readyButton, localPlayerReady and "danger" or "success")
         end
@@ -725,6 +961,12 @@ function showRoomInterface(roomData)
     updateRoomDisplay = updatePlayerDisplay
 
     return updatePlayerDisplay
+end
+
+function showRoomInterface(roomData)
+    Transition.run(function()
+        buildRoomInterface(roomData)
+    end)
 end
 
 -- ===============================
@@ -748,7 +990,8 @@ MatchStarted:Connect(function(data)
         return
     end
 
-    cleanupCurrentUI()
+    -- 遮住后再拆房间界面，并保持遮挡直到对局界面就绪
+    Transition.run(cleanupCurrentUI, { waitForNext = true })
     currentRoomData = nil
 
     if not data.matchId or not data.playerUserId or not data.opponentUserIds then
@@ -781,7 +1024,7 @@ ReturnToRoomRequest:Connect(function(data)
     end
 end)
 
--- 初始化主菜单
-createMainMenu()
+-- 初始化主菜单（首次进入直接显示，不播放转场）
+buildMainMenu()
 
 return M

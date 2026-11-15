@@ -7,6 +7,7 @@ local LocalPlayer = Players.LocalPlayer
 
 local SignalManager = require(script.Parent.Parent.SignalManager)
 local UI = require(script.Parent.ClientUIUtils)
+local Transition = require(script.Parent.Transition)
 
 local Colors = UI.Colors
 local Fonts = UI.Fonts
@@ -545,8 +546,10 @@ function LeaderboardClient.ShowLeaderboard(initialBoard)
         size = UDim2.new(0, 260, 0, 66),
         backgroundColor = Colors.Paper,
         onClick = function()
-            screenGui:Destroy()
-            SignalManager.GetBindable("LeaderboardClosed"):Fire()
+            Transition.run(function()
+                screenGui:Destroy()
+                SignalManager.GetBindable("LeaderboardClosed"):Fire()
+            end)
         end,
     })
 
