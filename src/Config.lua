@@ -9,10 +9,6 @@ local Config = {
         minPlayers = 2,
         -- 游戏特定配置不在默认配置中，允许外部配置自定义
     },
-    room = {
-        nameMaxLength = 20,
-        nameMinLength = 1,
-    },
     match = {
         readyTimeout = 30,
         gameTimeout = 300,

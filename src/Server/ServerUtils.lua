@@ -60,16 +60,6 @@ function Utils.userIdsToPlayers(userIds)
 end
 
 -- 数组操作
-function Utils.removeFromArray(array, value)
-    for i = #array, 1, -1 do
-        if array[i] == value then
-            table.remove(array, i)
-            return true
-        end
-    end
-    return false
-end
-
 function Utils.contains(array, value)
     for _, item in ipairs(array) do
         if item == value then
@@ -84,40 +74,9 @@ function Utils.generateId(prefix)
     return prefix .. "_" .. game:GetService("HttpService"):GenerateGUID(false)
 end
 
--- 配置从外部Config模块获取
-
-function Utils.validateRoomName(name)
-    if type(name) ~= "string" then
-        return false, "Room name must be a string"
-    end
-    if #name < Config.room.nameMinLength or #name > Config.room.nameMaxLength then
-        return false, "Room name length invalid"
-    end
-
-    return true
-end
-
 -- 游戏逻辑
 function Utils.shouldAbortGame(remainingPlayerCount, minRequired)
     return remainingPlayerCount < (minRequired or Config.game.minPlayers)
-end
-
-function Utils.canStartGame(room)
-    if not room or not room.players then
-        return false, "Invalid room"
-    end
-    
-    if #room.players < Config.game.minPlayers then
-        return false, "Not enough players"
-    end
-    
-    for _, playerData in ipairs(room.players) do
-        if not playerData.isReady then
-            return false, "Not all players ready"
-        end
-    end
-    
-    return true
 end
 
 return Utils 

@@ -6,7 +6,7 @@ local Utils = require(script.Parent.ServerUtils)
 local ChatManager = require(script.Parent.ChatManager)
 local Config = require(script.Parent.Parent.Config)
 
--- [matchId] = {players = {player1, player2, ...}, state = {}}
+-- [matchId] = {players = {player1, player2, ...}, ranked = 是否排位, gameState = 宿主自己放的状态}
 MatchService.activeGames = {}
 
 function MatchService.GetMatch(matchId)
@@ -17,7 +17,7 @@ function MatchService.GetMatch(matchId)
     return MatchService.activeGames[matchId]
 end
 
-function MatchService.AddMatch(players)
+function MatchService.AddMatch(players, ranked)
     local minPlayers = Config.game.minPlayers or 2 -- 默认2人，防止配置缺失
     if not players or #players < minPlayers then
         print("Error: AddMatch called with invalid parameters")
@@ -35,6 +35,7 @@ function MatchService.AddMatch(players)
     print("Adding match:", matchId, "with", #players, "players:", table.concat(playerNames, ", "))
     MatchService.activeGames[matchId] = {
         players = players,
+        ranked = ranked == true,
         chatChannel = ChatManager.CreateChannel(matchId, players)
     }
     return matchId

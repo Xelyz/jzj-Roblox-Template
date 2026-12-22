@@ -1,5 +1,6 @@
--- HubSessionManager - 大世界模式：到齐就开局，打完投票再来一局或一起回大世界。
--- 替代 RoomManager；对宿主游戏的接口（MatchStarted / GameInitRequest / GameFinishedNotification）不变。
+-- HubSessionManager - 到齐就开局，打完投票再来一局或一起回大世界。
+-- 和宿主游戏的接口：MatchStarted / GameInitRequest / GameFinishedNotification。
+-- 排位局不投票：GameFinishedNotification 要带 standings = { { userId, rank } }，结算后各自回岛。
 
 local M = {}
 
@@ -13,13 +14,13 @@ local HubContract = require(script.Parent.Parent.HubContract)
 local SignalManager = require(script.Parent.Parent.SignalManager)
 local Config = require(script.Parent.Parent.Config)
 local MatchStarter = require(script.Parent.MatchStarter)
+local RankedSession = require(script.Parent.RankedSession)
+local RatingRules = require(script.Parent.Parent.RatingRules)
 local Utils = require(script.Parent.ServerUtils)
 
 local HubClientReady = SignalManager.GetRemote("HubClientReady")
 local HubVote = SignalManager.GetRemote("HubVote")
 local HubStatus = SignalManager.GetRemote("HubStatus")
--- 对局界面在中止时会发这个请求；大世界模式由服务端统一决定去向，只需要实例存在
-SignalManager.GetRemote("ReturnToRoomRequest")
 local GameFinishedNotification = SignalManager.GetBindable("GameFinishedNotification")
 
 local ARRIVAL_TIMEOUT = 25 -- 第一个人到达后最多等其他人多久
@@ -28,14 +29,23 @@ local RETURN_DELAY = 3 -- 宣布回大世界到真正传送的间隔
 local TELEPORT_ATTEMPTS = 5
 local TELEPORT_RETRY_DELAY = 3
 
-local phase = "waiting" -- waiting / playing / voting / returning / stranded（回岛失败，等玩家重试）
+-- 大世界用保留服务器送玩家来：有 PrivateServerId 但没有所有者。不是这样来的（直接打开了游戏 Place）就送去小岛。
+-- Studio 里没有保留服务器，一律当成一局，方便测试。
+local isSession = RunService:IsStudio() or (game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0)
+
+local phase = "waiting" -- waiting / playing / voting / results（排位打完）/ returning / stranded（回岛失败，等玩家重试）
+local ranked = false
 local currentMatchId = nil
 local ready = {} -- [Player] = true
 local participants = {} -- [Player] = true（正在打或刚打完这一局的人，只有他们投票）
 local votes = {} -- [Player] = true（再来一局）
-local hubPlaceId = nil
 local expectedCount = nil
 local voteRound = 0
+local goingHome = {} -- [Player] = true（正在单独回岛）
+
+local function minimumPlayers()
+    return if ranked then math.max(RatingRules.MIN_PLAYERS, Config.game.minPlayers) else Config.game.minPlayers
+end
 
 local function presentPlayers(filter)
     local result = {}
@@ -69,7 +79,7 @@ local function teleportToHub(players)
         return
     end
     local ok, err = pcall(function()
-        TeleportService:TeleportAsync(hubPlaceId, players)
+        TeleportService:TeleportAsync(HubContract.HUB_PLACE_ID, players)
     end)
     if not ok then
         Utils.warn("HubSession", "Teleport failed", err)
@@ -88,14 +98,18 @@ local function returnToHub(reason)
     phase = "returning"
     broadcast({ reason = reason })
     task.delay(RETURN_DELAY, function()
-        if RunService:IsStudio() or not hubPlaceId then
-            Utils.warn("HubSession", "No hub place to return to (expected in Studio)")
+        if RunService:IsStudio() then
+            Utils.warn("HubSession", "Studio cannot teleport to the hub")
             returnFailed()
             return
         end
         for attempt = 1, TELEPORT_ATTEMPTS do
             local remaining = Players:GetPlayers()
             if #remaining == 0 then
+                -- 公开服务器之后还会有人误入，要能再送一次
+                if not isSession then
+                    phase = "waiting"
+                end
                 return
             end
             teleportToHub(remaining)
@@ -106,13 +120,40 @@ local function returnToHub(reason)
     end)
 end
 
+-- 只送一个人回岛，不影响其他人（排位局用）
+local function sendHome(player, reason)
+    if goingHome[player] then
+        return
+    end
+    goingHome[player] = true
+    HubStatus:FireClient(player, { phase = "returning", reason = reason })
+    task.spawn(function()
+        task.wait(RETURN_DELAY)
+        if RunService:IsStudio() then
+            Utils.warn("HubSession", "Studio cannot teleport to the hub")
+        else
+            for attempt = 1, TELEPORT_ATTEMPTS do
+                if player.Parent ~= Players then
+                    break
+                end
+                teleportToHub({ player })
+                task.wait(TELEPORT_RETRY_DELAY * attempt)
+            end
+        end
+        goingHome[player] = nil
+        if player.Parent == Players then
+            HubStatus:FireClient(player, { phase = "returnFailed" })
+        end
+    end)
+end
+
 -- ===============================
 -- 开局
 -- ===============================
 
 local function startMatch()
     local players = presentPlayers(ready)
-    if #players < Config.game.minPlayers then
+    if #players < minimumPlayers() then
         returnToHub("Not enough players")
         return
     end
@@ -134,9 +175,12 @@ local function startMatch()
             participants[player] = true
         end
     end
-    local matchId = MatchStarter.start(players, nil, function(id)
+    if ranked then
+        RankedSession.begin(players)
+    end
+    local matchId = MatchStarter.start(players, function(id)
         currentMatchId = id
-    end)
+    end, ranked)
     if not matchId then
         returnToHub("Could not start the game")
     end
@@ -153,8 +197,14 @@ local function checkArrivals()
     end
 end
 
+local function setRanked(value)
+    ranked = value
+    ReplicatedStorage:SetAttribute(HubContract.RANKED_ATTRIBUTE, value)
+end
+
 local function loadExpectedPlayers()
     if RunService:IsStudio() then
+        setRanked(ReplicatedStorage:GetAttribute(HubContract.RANKED_ATTRIBUTE) == true)
         -- Studio 里没有大世界写的名单：等当前所有客户端就绪
         task.wait(3)
         expectedCount = math.max(#Players:GetPlayers(), Config.game.minPlayers)
@@ -165,6 +215,7 @@ local function loadExpectedPlayers()
         local ok, record = pcall(map.GetAsync, map, game.PrivateServerId)
         if ok and type(record) == "table" and type(record.players) == "table" then
             expectedCount = #record.players
+            setRanked(record.ranked == true)
             return
         end
         task.wait(attempt)
@@ -196,8 +247,28 @@ local function checkVotes()
     startMatch()
 end
 
+local function finishRanked(standings)
+    phase = "results"
+    currentMatchId = nil
+    if standings then
+        RankedSession.settle(standings)
+    else
+        Utils.warn("HubSession", "Ranked match finished without standings")
+    end
+    ReplicatedStorage:SetAttribute(HubContract.VOTE_DEADLINE_ATTRIBUTE, workspace:GetServerTimeNow() + VOTE_TIMEOUT)
+    task.delay(VOTE_TIMEOUT, function()
+        for _, player in ipairs(Players:GetPlayers()) do
+            sendHome(player, "Match over")
+        end
+    end)
+end
+
 GameFinishedNotification:Connect(function(data)
     if not data or data.matchId ~= currentMatchId or phase ~= "playing" then
+        return
+    end
+    if ranked then
+        finishRanked(data.standings)
         return
     end
     phase = "voting"
@@ -220,6 +291,10 @@ HubVote:Connect(function(player, again)
         returnToHub("Trying again")
         return
     end
+    if phase == "results" and again == false then
+        sendHome(player, "Match over")
+        return
+    end
     if phase ~= "voting" or not participants[player] or type(again) ~= "boolean" or (again and votes[player]) then
         return
     end
@@ -240,18 +315,19 @@ HubClientReady:Connect(function(player)
         return
     end
     ready[player] = true
-    if phase == "playing" or phase == "voting" then
+    if ranked and phase ~= "waiting" and not participants[player] then
+        sendHome(player, "This ranked match already started")
+    elseif phase == "playing" or phase == "voting" then
         HubStatus:FireClient(player, { phase = "late" })
     end
     checkArrivals()
 end)
 
 local arrivalTimerStarted = false
-local function onPlayerAdded(player)
-    -- 引擎给的来源 Place，客户端改不了
-    local joinData = player:GetJoinData()
-    if joinData.SourcePlaceId and joinData.SourcePlaceId ~= 0 then
-        hubPlaceId = hubPlaceId or joinData.SourcePlaceId
+local function onPlayerAdded()
+    if not isSession then
+        returnToHub("Games start from the island")
+        return
     end
     if arrivalTimerStarted then
         return
@@ -265,28 +341,62 @@ local function onPlayerAdded(player)
 end
 
 Players.PlayerAdded:Connect(onPlayerAdded)
-for _, player in ipairs(Players:GetPlayers()) do
-    task.spawn(onPlayerAdded, player)
+for _ in ipairs(Players:GetPlayers()) do
+    task.spawn(onPlayerAdded)
+end
+
+-- 服务器关闭时所有人会一起离开，不能算成退出
+local closing = false
+game:BindToClose(function()
+    closing = true
+end)
+
+-- 排位里其他人都退出了，剩下的人直接赢
+local function endRankedEarly(leaverName)
+    local standings = {}
+    local remaining = presentPlayers(participants)
+    for _, player in ipairs(remaining) do
+        table.insert(standings, { userId = player.UserId, rank = 1 })
+    end
+    finishRanked(standings)
+    for _, player in ipairs(remaining) do
+        sendHome(player, string.format(
+            "%s left. You win! Elo %d (%+d)",
+            leaverName,
+            player:GetAttribute(HubContract.RATING_ATTRIBUTE) or RatingRules.START,
+            player:GetAttribute(HubContract.RATING_CHANGE_ATTRIBUTE) or 0
+        ))
+    end
 end
 
 Players.PlayerRemoving:Connect(function(player)
     ready[player] = nil
     votes[player] = nil
     participants[player] = nil
-    if phase == "playing" then
+    goingHome[player] = nil
+    if phase == "playing" and not closing then
+        if ranked then
+            RankedSession.playerLeft(player)
+        end
         if MatchStarter.abortIfNeeded(currentMatchId, player) then
-            currentMatchId = nil
-            returnToHub(player.DisplayName .. " left the game")
+            if ranked then
+                endRankedEarly(player.DisplayName)
+            else
+                currentMatchId = nil
+                returnToHub(player.DisplayName .. " left the game")
+            end
         end
     elseif phase == "voting" then
         task.defer(checkVotes)
     end
 end)
 
-task.spawn(function()
-    loadExpectedPlayers()
-    checkArrivals()
-end)
+if isSession then
+    task.spawn(function()
+        loadExpectedPlayers()
+        checkArrivals()
+    end)
+end
 
 Utils.log("HubSession", "Hub session initialized")
 

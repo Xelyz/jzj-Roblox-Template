@@ -2,6 +2,20 @@
 
 ## 2026-12-22
 
+用户要求小岛加排位：按等级分匹配，每个游戏各有 Elo、胜率、最高分榜。
+
+- 开局名单可以带 `ranked`。排位局不投票，打完或只剩一人时结算，然后各自回岛。中途退出的人算最后一名，其他人接着打。
+- 新增 `RatingRules`（名次换等级分，纯计算）、`Server/RankedStore`（等级分和榜的存取）、`Server/RankedSession`（一局的结算）。
+- 宿主要在 `GameFinishedNotification` 里带 `standings = { { userId, rank } }`，同分同名次。没带时本局不计分并告警。
+- 结果页在排位局显示新的 Elo 和变化，代替「Play again」。
+- Studio 里测排位：Play 之前给 `ReplicatedStorage` 设属性 `JZJRanked = true`。
+
+用户确认房间系统不再使用，要求留档后移除。
+
+- 移除 `RoomManager`、`RoomClient`、`SessionMode`、`Config.room` 和房间专用的工具函数，源码留在知识库 `gamedev/roblox/code/room-system`。旧的独立体验仍运行已发布的旧版本，要修它们得从提交 `4aec8ff` 开分支。
+- 小岛的 Place ID 写进 `HubContract.HUB_PLACE_ID`。直接打开游戏 Place 的人会被送去小岛。
+- Studio 测试不再需要 `ForceHubSession` 属性，总是按小岛送来的一局处理。
+
 用户要求新建大世界入口「桌游小岛」，匹配和房间都由大世界处理，四个游戏作为同一体验的子 Place。
 
 - 新增大世界模式。由保留服务器启动时，`SessionMode` 改用 `HubSessionManager` 和 `HubClient`，不显示主菜单和房间列表：人到齐直接开局，结果页投票，全员选再来一局就重开，否则一起回小岛。其他情况仍走原来的房间流程。

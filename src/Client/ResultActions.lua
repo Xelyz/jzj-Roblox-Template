@@ -1,7 +1,8 @@
 -- ResultActions - 结果页底部的按钮，四个游戏共用。
--- 房间模式：一个「Return to Room」按钮，倒数结束自动回房。
--- 大世界模式：「Play again」和「Back to island」，所有人都选再来一局才重开。
+-- 「Play again」和「Back to island」，所有人都选再来一局才重开。
+-- 排位局没有再来一局，那个位置显示等级分变化。
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HubContract = require(script.Parent.Parent.HubContract)
@@ -10,44 +11,40 @@ local UI = require(script.Parent.ClientUIUtils)
 
 local ResultActions = {}
 
-local currentHubButton = nil -- 结果页上的「回小岛」按钮，界面拆掉后 Parent 为空
+local currentBackButton = nil -- 结果页上的「回小岛」按钮，界面拆掉后 Parent 为空
 
-local function createRoomButton(config)
-    local button = UI.createButton({
-        name = "ReturnButton",
+-- 占「Play again」的位置显示 "Elo 1016 (+16)"；分数由服务端写在玩家属性上，可能比结果页晚到
+local function createRatingLabel(config)
+    local player = Players.LocalPlayer
+    local label = UI.createLabel({
+        name = "RatingLabel",
         parent = config.parent,
-        anchorPoint = Vector2.new(0.5, 1),
-        position = UDim2.new(0.5, 0, 1, -config.bottom),
-        size = UDim2.new(0, 320, 0, 66),
-        text = string.format("Return to Room (%d)", config.countdown),
-        textSize = 26,
-        backgroundColor = UI.Colors.Green,
+        anchorPoint = Vector2.new(1, 1),
+        position = UDim2.new(0.5, -8, 1, -config.bottom),
+        size = UDim2.new(0, 230, 0, 66),
+        text = "",
+        textSize = 28,
+        font = UI.Fonts.Display,
     })
-
-    local active = true
-    local function returnToRoom()
-        if not active then
-            return
+    local function refresh()
+        local rating = player:GetAttribute(HubContract.RATING_ATTRIBUTE)
+        local change = player:GetAttribute(HubContract.RATING_CHANGE_ATTRIBUTE)
+        if rating and change then
+            label.Text = string.format("Elo %d (%+d)", rating, change)
+            label.TextColor3 = change < 0 and UI.Colors.TextRed or UI.Colors.TextGreen
         end
-        active = false
-        SignalManager.GetRemote("ReturnToRoomRequest"):FireServer()
-        config.cleanup()
     end
-    button.MouseButton1Click:Connect(returnToRoom)
-
-    task.spawn(function()
-        for remaining = config.countdown, 1, -1 do
-            if not active then
-                return
-            end
-            UI.setButtonText(button, string.format("Return to Room (%d)", remaining))
-            task.wait(1)
-        end
-        returnToRoom()
-    end)
+    for _, attribute in { HubContract.RATING_ATTRIBUTE, HubContract.RATING_CHANGE_ATTRIBUTE } do
+        local connection = player:GetAttributeChangedSignal(attribute):Connect(refresh)
+        label.Destroying:Connect(function()
+            connection:Disconnect()
+        end)
+    end
+    refresh()
 end
 
-local function createHubButtons(config)
+-- config: parent 结果卡片；bottom 距卡片底边的像素；cleanup 拆对局界面的函数
+function ResultActions.create(config)
     local HubVote = SignalManager.GetRemote("HubVote")
     local HubStatus = SignalManager.GetRemote("HubStatus")
     local voted = false
@@ -73,7 +70,11 @@ local function createHubButtons(config)
         backgroundColor = UI.Colors.Sand,
     })
 
-    currentHubButton = back
+    currentBackButton = back
+    if ReplicatedStorage:GetAttribute(HubContract.RANKED_ATTRIBUTE) then
+        again.Visible = false
+        createRatingLabel(config)
+    end
 
     local function vote(wantsAgain)
         if voted then
@@ -130,18 +131,9 @@ local function createHubButtons(config)
     end)
 end
 
--- config: parent 结果卡片；bottom 距卡片底边的像素；countdown 房间模式的倒数秒数；cleanup 拆对局界面的函数
-function ResultActions.create(config)
-    if ReplicatedStorage:GetAttribute(HubContract.MODE_ATTRIBUTE) == HubContract.MODE_HUB then
-        createHubButtons(config)
-    else
-        createRoomButton(config)
-    end
-end
-
--- 屏幕上有没有大世界模式的结果页按钮。中途中止的对局没有结果页，由 HubClient 自己给提示。
-function ResultActions.isShowingHubButtons()
-    return currentHubButton ~= nil and currentHubButton:IsDescendantOf(game)
+-- 屏幕上有没有结果页按钮。中途中止的对局没有结果页，由 HubClient 自己给提示。
+function ResultActions.isShowing()
+    return currentBackButton ~= nil and currentBackButton:IsDescendantOf(game)
 end
 
 return ResultActions

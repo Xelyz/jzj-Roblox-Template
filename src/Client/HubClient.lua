@@ -1,8 +1,10 @@
--- HubClient - 大世界模式的客户端：等人界面、开局转场、回大世界提示。替代 RoomClient。
+-- HubClient - 对局 Place 的客户端：等人界面、开局转场、回大世界提示。
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LocalPlayer = Players.LocalPlayer
 
+local HubContract = require(script.Parent.Parent.HubContract)
 local SignalManager = require(script.Parent.Parent.SignalManager)
 local Config = require(script.Parent.Parent.Config)
 local ClientMatchState = require(script.Parent.MatchStateClient)
@@ -91,16 +93,17 @@ end
 
 HubStatus:Connect(function(status)
     if status.phase == "waiting" then
-        showWaiting(string.format("Waiting for players %d/%d", status.count, status.total))
+        local prefix = if ReplicatedStorage:GetAttribute(HubContract.RANKED_ATTRIBUTE) then "Ranked match. " else ""
+        showWaiting(string.format("%sWaiting for players %d/%d", prefix, status.count, status.total))
     elseif status.phase == "late" then
         showWaiting("Game in progress. You join the next one!")
     elseif status.phase == "returning" then
         UI.showToast((status.reason or "Game over") .. ". Back to the island!", "info", 6)
-        if not ResultActions.isShowingHubButtons() then
+        if not ResultActions.isShowing() then
             showWaiting("Back to the island...")
         end
     elseif status.phase == "returnFailed" then
-        if ResultActions.isShowingHubButtons() then
+        if ResultActions.isShowing() then
             UI.showToast("Could not reach the island. Try again or rejoin.", "error", 10)
         else
             showWaiting("Could not reach the island", true)
