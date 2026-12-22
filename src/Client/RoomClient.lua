@@ -994,13 +994,7 @@ MatchStarted:Connect(function(data)
     Transition.run(cleanupCurrentUI, { waitForNext = true })
     currentRoomData = nil
 
-    if not data.matchId or not data.playerUserId or not data.opponentUserIds then
-        warn("Invalid match data received")
-        return
-    end
-
-    ClientMatchState.SetMatchId(data.matchId)
-    ClientMatchState.SetPlayerUserIds(data.playerUserId, data.opponentUserIds)
+    ClientMatchState.ApplyMatchStarted(data)
 end)
 
 -- 排行榜关闭后回到主菜单

@@ -24,6 +24,7 @@ local MAX_ENTRIES = math.clamp(math.floor(tonumber(leaderboardConfig.maxEntries)
 local RANK_DEPTH = math.max(math.floor(tonumber(leaderboardConfig.rankDepth) or 1000), MAX_ENTRIES)
 local REFRESH_INTERVAL = math.max(tonumber(leaderboardConfig.updateInterval) or 60, 10)
 local FAILED_REFRESH_INTERVAL = 10
+local STORE_PREFIX = leaderboardConfig.storePrefix or ""
 local PAGE_SIZE = 100
 local MAX_ATTEMPTS = 3
 local RETRY_LOOP_INTERVAL = 30
@@ -68,9 +69,9 @@ if RunService:IsStudio() then
     print("[Leaderboard] Studio mode - using memory storage instead of DataStore")
 else
     local ok, err = pcall(function()
-        playerStatsStore = DataStoreService:GetDataStore("PlayerStats")
+        playerStatsStore = DataStoreService:GetDataStore(STORE_PREFIX .. "PlayerStats")
         for _, board in pairs(BOARDS) do
-            board.store = DataStoreService:GetOrderedDataStore(board.storeName)
+            board.store = DataStoreService:GetOrderedDataStore(STORE_PREFIX .. board.storeName)
         end
     end)
     if ok then

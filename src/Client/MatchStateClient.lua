@@ -30,6 +30,17 @@ function ClientMatchState.SetPlayerUserIds(myUserId, enemyUserIds)
     end
 end
 
+-- 收到 MatchStarted 后登记本局。数据不完整时返回 false。
+function ClientMatchState.ApplyMatchStarted(data)
+    if not data or not data.matchId or not data.playerUserId or not data.opponentUserIds then
+        warn("Invalid match data received")
+        return false
+    end
+    ClientMatchState.SetMatchId(data.matchId)
+    ClientMatchState.SetPlayerUserIds(data.playerUserId, data.opponentUserIds)
+    return true
+end
+
 function ClientMatchState.Clear()
     currentMatchId = nil
     playerUserId = nil

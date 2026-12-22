@@ -1,5 +1,17 @@
 # Template 变更记录
 
+## 2026-12-22
+
+用户要求新建大世界入口「桌游小岛」，匹配和房间都由大世界处理，四个游戏作为同一体验的子 Place。
+
+- 新增大世界模式。由保留服务器启动时，`SessionMode` 改用 `HubSessionManager` 和 `HubClient`，不显示主菜单和房间列表：人到齐直接开局，结果页投票，全员选再来一局就重开，否则一起回小岛。其他情况仍走原来的房间流程。
+- 新增 `HubContract`，记录小岛和游戏 Place 共用的名单存放位置。
+- 开局和掉线中止从 `RoomManager` 抽到 `MatchStarter`，两种模式共用。
+- 新增 `ResultActions`，结果页按钮由各游戏自写改为共用。宿主在界面加载完后要调用 `TemplateJZJ.ClientReady()`。
+- 结果页有 30 秒倒数，到时没选的人算回小岛。对局中才到的人看到提示，下一局加入，不计入当局的选择人数。
+- 回小岛传送失败时可以重试：有结果页时按钮变成「Try again」，中途有人退出（没有结果页）时由 `HubClient` 的卡片显示提示和重试按钮。
+- 新增 `Config.leaderboard.storePrefix`，同一体验里的多个游戏用它分开存储，默认空字符串，保持旧名称。
+
 ## 2026-11-15
 
 用户要求 Bid、Treasure、TreasureCE 不要最高分榜。

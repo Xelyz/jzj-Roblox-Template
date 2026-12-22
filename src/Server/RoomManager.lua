@@ -13,17 +13,14 @@ local RoomLeaveRequest = SignalManager.GetRemote("RoomLeaveRequest")
 local RoomStartGame = SignalManager.GetRemote("RoomStartGame")
 local RoomPlayerUpdate = SignalManager.GetRemote("RoomPlayerUpdate")
 local GetRoomList = SignalManager.GetRemoteFunction("GetRoomList")
-local MatchStarted = SignalManager.GetRemote("MatchStarted")
-local GameAborted = SignalManager.GetRemote("GameAborted")
 local ReturnToRoomRequest = SignalManager.GetRemote("ReturnToRoomRequest")
 local RoomPlayerReady = SignalManager.GetRemote("RoomPlayerReady")
 
 -- 本地事件
-local GameInitRequest = SignalManager.GetBindable("GameInitRequest")
 local GameFinishedNotification = SignalManager.GetBindable("GameFinishedNotification")
 
 local Utils = require(script.Parent.ServerUtils)
-local MatchService = require(script.Parent.MatchService)
+local MatchStarter = require(script.Parent.MatchStarter)
 local Config = require(script.Parent.Parent.Config)
 
 -- 数据
@@ -310,35 +307,16 @@ RoomStartGame:Connect(function(player, roomId)
     end
     
     room.isGameStarted = true
-    local matchId = MatchService.AddMatch(validPlayers)
-    
+    local matchId = MatchStarter.start(validPlayers, roomId, function(id)
+        room.matchId = id
+    end)
+
     if not matchId then
         room.isGameStarted = false
         Utils.warn("RoomManager", "Failed to create match", roomId)
         return
     end
-    
-    room.matchId = matchId
-    
-    -- 通知玩家
-    for _, p in ipairs(validPlayers) do
-        local opponentUserIds = {}
-        for _, opponent in ipairs(validPlayers) do
-            if opponent ~= p then
-                table.insert(opponentUserIds, opponent.UserId)
-            end
-        end
-        
-        MatchStarted:FireClient(p, {
-            matchId = matchId,
-            playerUserId = p.UserId,
-            opponentUserIds = opponentUserIds,
-            allPlayers = validPlayers,
-            roomId = roomId
-        })
-    end
-    
-    GameInitRequest:Fire(matchId)
+
     Utils.log("RoomManager", "Game started", matchId)
 end)
 
@@ -431,33 +409,11 @@ Players.PlayerRemoving:Connect(function(player)
     removePlayerFromRoom(player)
 
     -- 房间中的当前对局才会受离开影响。
-    local match = matchId and MatchService.GetMatch(matchId)
-    if not match then
-        return
-    end
-
-    local remainingPlayers = {}
-    for _, other in ipairs(match.players) do
-        if other ~= player and Utils.isValidPlayer(other) then
-            table.insert(remainingPlayers, other)
+    MatchStarter.abortIfNeeded(matchId, player, function()
+        if rooms[roomId] then
+            restoreRoomAfterGame(matchId)
         end
-    end
-    if not Config.game.abortOnPlayerLeave and not Utils.shouldAbortGame(#remainingPlayers) then
-        return
-    end
-
-    if rooms[roomId] then
-        restoreRoomAfterGame(matchId)
-    end
-    MatchService.RemoveMatch(matchId)
-    for _, other in ipairs(remainingPlayers) do
-        GameAborted:FireClient(other, {
-            matchId = matchId,
-            message = "Game aborted: " .. player.Name .. " left the game",
-            leftPlayer = player.Name,
-            remainingPlayers = #remainingPlayers
-        })
-    end
+    end)
 end)
 
 Utils.log("RoomManager", "RoomManager initialized")
