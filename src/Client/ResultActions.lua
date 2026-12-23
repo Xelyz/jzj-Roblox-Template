@@ -1,12 +1,14 @@
--- ResultActions - 结果页底部的按钮，四个游戏共用。
+-- ResultActions - 结果页底部的按钮，各游戏共用。
 -- 「Play again」和「Back to island」，所有人都选再来一局才重开。
--- 排位局没有再来一局，那个位置显示等级分变化。
+-- 排位局没有再来一局，那个位置显示等级分变化。卡片正下方另有一个「Feedback」。
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HubContract = require(script.Parent.Parent.HubContract)
+local Config = require(script.Parent.Parent.Config)
 local SignalManager = require(script.Parent.Parent.SignalManager)
+local FeedbackButton = require(script.Parent.FeedbackButton)
 local UI = require(script.Parent.ClientUIUtils)
 
 local ResultActions = {}
@@ -68,6 +70,15 @@ function ResultActions.create(config)
         text = "Back to island",
         textSize = 24,
         backgroundColor = UI.Colors.Sand,
+    })
+
+    -- 放在卡片外面：名次最多时卡片高 518，下方还剩约 100
+    FeedbackButton.create({
+        parent = config.parent,
+        anchorPoint = Vector2.new(0.5, 0),
+        position = UDim2.new(0.5, 0, 1, 26),
+        size = UDim2.new(0, 180, 0, 60),
+        notice = string.format('Please mention "%s" in your feedback', Config.game.name),
     })
 
     currentBackButton = back

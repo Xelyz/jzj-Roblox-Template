@@ -1,5 +1,11 @@
 # Template 变更记录
 
+## 2026-12-23
+
+用户要求玩家能反馈 bug。
+
+- 新增 `FeedbackButton`，点了打开 Roblox 官方反馈弹窗（`SocialService:PromptFeedbackSubmissionAsync`），并提示玩家写明是哪个游戏。小岛和结果页共用。官方弹窗要发布后才能试，体验所有者自己不能提交。
+
 ## 2026-12-22
 
 用户要求小岛加排位：按等级分匹配，每个游戏各有 Elo、胜率、最高分榜。

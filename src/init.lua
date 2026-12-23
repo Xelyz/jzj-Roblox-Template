@@ -36,6 +36,7 @@ elseif RunService:IsClient() then
     M.MatchStateClient = require(script.Client.MatchStateClient)
     M.Transition = require(script.Client.Transition)
     M.ResultActions = require(script.Client.ResultActions)
+    M.FeedbackButton = require(script.Client.FeedbackButton)
 
     -- UI and logic modules
     require(script.Client.BackgroundManager)

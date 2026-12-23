@@ -3,7 +3,7 @@
 `init.lua` 按运行环境初始化服务端管理器或客户端界面。`Config` 将宿主游戏的 `GameConfig` 与默认配置合并。
 
 - **信号。** `SignalManager` 在服务端按需创建 RemoteEvent 和 RemoteFunction。客户端等待复制并校验类型。同一运行环境内的事件使用 BindableEvent。
-- **开局。** 小岛先凑好人，再用保留服务器把一组玩家送进来。`HubSessionManager` 等人到齐后开局，打完投票再来一局或一起回小岛；`HubClient` 显示等人和回岛提示；结果页按钮由 `ResultActions` 提供。`MatchStarter` 经 `MatchService` 登记比赛，再发出 `MatchStarted` 和 `GameInitRequest`。宿主开启 `game.abortOnPlayerLeave` 时，任意玩家掉线都会结束当前对局，默认按最少玩家数判断是否中止。
+- **开局。** 小岛先凑好人，再用保留服务器把一组玩家送进来。`HubSessionManager` 等人到齐后开局，打完投票再来一局或一起回小岛；`HubClient` 显示等人和回岛提示；结果页按钮由 `ResultActions` 提供，包括卡片下方打开官方反馈弹窗的 `FeedbackButton`。`MatchStarter` 经 `MatchService` 登记比赛，再发出 `MatchStarted` 和 `GameInitRequest`。宿主开启 `game.abortOnPlayerLeave` 时，任意玩家掉线都会结束当前对局，默认按最少玩家数判断是否中止。
 - **排位。** 小岛写的开局名单带 `ranked` 时，`HubSessionManager` 不投票：打完由 `RankedSession` 按宿主给的 `standings` 结算，中途退出的人排最后，只剩一人时他赢。`RatingRules` 把名次换成等级分变化，`RankedStore` 存等级分、胜率和对应的榜。小岛用同一个 `RankedStore.open(storePrefix)` 读这些数据。
 - **误入。** 不经小岛直接打开游戏 Place 的玩家会被送去 `HubContract.HUB_PLACE_ID`。Studio 里没有保留服务器，直接按当前客户端开局；最少 2 人的游戏要用双客户端测试。
 - **聊天。** `ChatManager` 为每场比赛创建独立 TextChannel 并登记参赛玩家，服务器校验发送者和接收者属于同一场比赛。客户端在对局界面挂载 TextChannelWindow，并通过 TextChannel.SendAsync 提交消息。Roblox 负责消息过滤、显示和聊天权限。比赛移除时销毁频道。
