@@ -46,7 +46,7 @@ end
 -- 排位里其他人接着打，只剩一个人才中止。
 function MatchStarter.abortIfNeeded(matchId, leaver)
     local match = matchId and MatchService.GetMatch(matchId)
-    if not match then
+    if not match or Config.game.gameHandlesLeaving then
         return false
     end
 

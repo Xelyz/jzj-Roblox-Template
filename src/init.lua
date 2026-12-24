@@ -16,6 +16,7 @@ if RunService:IsServer() then
     M.ServerUtils = require(script.Server.ServerUtils)
     M.SignalManager = require(script.SignalManager)
     M.MatchService = require(script.Server.MatchService)
+    M.TimedMatch = require(script.Server.TimedMatch)
     M.LeaderboardService = require(script.Server.LeaderboardServiceServer)
 
     -- Managers that listen to events and execute logic

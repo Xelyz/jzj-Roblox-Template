@@ -11,6 +11,8 @@ local HubContract = {
     -- 排位打完后服务端写在玩家身上的属性
     RATING_ATTRIBUTE = "JZJRating",
     RATING_CHANGE_ATTRIBUTE = "JZJRatingChange",
+    -- 传送数据里的标记：对局还没结束就自己先回岛，小岛据此让他退出队伍
+    LEFT_EARLY_KEY = "leftEarly",
 }
 
 return HubContract

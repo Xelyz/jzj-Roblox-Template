@@ -31,14 +31,17 @@ function RankedSession.playerLeft(player: Player)
     end
 end
 
--- standings 是还在场的人的名次，退出的人自动排在最后。结果写在玩家属性上给客户端显示，存档在后台进行。
+-- standings 是还在场的人的名次，退出的人自动排在最后；游戏自己处理退出时，standings 已含全员，照原样用。
+-- 结果写在玩家属性上给客户端显示，存档在后台进行。
 function RankedSession.settle(standings: { RatingRules.Standing })
     local match = current
     if not match then
         return
     end
     current = nil
-    local final = RatingRules.completeStandings(standings, match.roster, match.left)
+    local final = if Config.game.gameHandlesLeaving
+        then standings
+        else RatingRules.completeStandings(standings, match.roster, match.left)
     local changes = RatingRules.changes(final, match.ratings)
     for _, entry in final do
         local userId = entry.userId

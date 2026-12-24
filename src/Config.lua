@@ -7,6 +7,7 @@ local Config = {
         name = "Default",
         maxPlayers = 4,
         minPlayers = 2,
+        gameHandlesLeaving = false, -- true：中途有人退出时模板不中止对局、不判胜负，全由游戏处理并给出全员名次
         -- 游戏特定配置不在默认配置中，允许外部配置自定义
     },
     match = {

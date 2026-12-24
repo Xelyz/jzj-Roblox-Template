@@ -1,5 +1,6 @@
 -- HubSessionManager - 到齐就开局，打完投票再来一局或一起回大世界。
 -- 和宿主游戏的接口：MatchStarted / GameInitRequest / GameFinishedNotification。
+-- 对局中要让某个人先走（比如已经淘汰），宿主发 HubLeaveRequest(player)，其他人不受影响。
 -- 排位局不投票：GameFinishedNotification 要带 standings = { { userId, rank } }，结算后各自回岛。
 
 local M = {}
@@ -22,6 +23,7 @@ local HubClientReady = SignalManager.GetRemote("HubClientReady")
 local HubVote = SignalManager.GetRemote("HubVote")
 local HubStatus = SignalManager.GetRemote("HubStatus")
 local GameFinishedNotification = SignalManager.GetBindable("GameFinishedNotification")
+local HubLeaveRequest = SignalManager.GetBindable("HubLeaveRequest")
 
 local ARRIVAL_TIMEOUT = 25 -- 第一个人到达后最多等其他人多久
 local VOTE_TIMEOUT = 30 -- 结果页投票时限，超时算不再来
@@ -42,6 +44,7 @@ local votes = {} -- [Player] = true（再来一局）
 local expectedCount = nil
 local voteRound = 0
 local goingHome = {} -- [Player] = true（正在单独回岛）
+local leftEarly = {} -- [Player] = true（对局中申请先走的人；传送失败后点重试要再送一次）
 
 local function minimumPlayers()
     return if ranked then math.max(RatingRules.MIN_PLAYERS, Config.game.minPlayers) else Config.game.minPlayers
@@ -74,12 +77,16 @@ end
 -- 回大世界
 -- ===============================
 
-local function teleportToHub(players)
+local function teleportToHub(players, early)
     if #players == 0 then
         return
     end
     local ok, err = pcall(function()
-        TeleportService:TeleportAsync(HubContract.HUB_PLACE_ID, players)
+        local options = Instance.new("TeleportOptions")
+        if early then
+            options:SetTeleportData({ [HubContract.LEFT_EARLY_KEY] = true })
+        end
+        TeleportService:TeleportAsync(HubContract.HUB_PLACE_ID, players, options)
     end)
     if not ok then
         Utils.warn("HubSession", "Teleport failed", err)
@@ -120,8 +127,8 @@ local function returnToHub(reason)
     end)
 end
 
--- 只送一个人回岛，不影响其他人（排位局用）
-local function sendHome(player, reason)
+-- 只送一个人回岛，不影响其他人（排位打完、对局中先走）
+local function sendHome(player, reason, early)
     if goingHome[player] then
         return
     end
@@ -136,7 +143,7 @@ local function sendHome(player, reason)
                 if player.Parent ~= Players then
                     break
                 end
-                teleportToHub({ player })
+                teleportToHub({ player }, early)
                 task.wait(TELEPORT_RETRY_DELAY * attempt)
             end
         end
@@ -286,7 +293,18 @@ GameFinishedNotification:Connect(function(data)
     end)
 end)
 
+HubLeaveRequest:Connect(function(player)
+    if phase == "playing" and participants[player] then
+        leftEarly[player] = true
+        sendHome(player, "Leaving the game", true)
+    end
+end)
+
 HubVote:Connect(function(player, again)
+    if leftEarly[player] then
+        sendHome(player, "Trying again", true)
+        return
+    end
     if phase == "stranded" and again == false then
         returnToHub("Trying again")
         return
@@ -374,6 +392,7 @@ Players.PlayerRemoving:Connect(function(player)
     votes[player] = nil
     participants[player] = nil
     goingHome[player] = nil
+    leftEarly[player] = nil
     if phase == "playing" and not closing then
         if ranked then
             RankedSession.playerLeft(player)
