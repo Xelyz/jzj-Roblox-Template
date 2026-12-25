@@ -43,6 +43,10 @@ elseif RunService:IsClient() then
     M.MatchHeader = require(script.Client.MatchHeader)
     M.ResultCard = require(script.Client.ResultCard)
     M.SoundBank = require(script.Client.SoundBank)
+    M.ActionBar = require(script.Client.ActionBar)
+    M.FlipCard = require(script.Client.FlipCard)
+    M.CardBackTransition = require(script.Client.CardBackTransition)
+    M.Sequence = require(script.Client.Sequence)
 
     -- UI and logic modules
     require(script.Client.BackgroundManager)
