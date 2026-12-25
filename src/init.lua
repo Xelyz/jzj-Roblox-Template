@@ -19,6 +19,7 @@ if RunService:IsServer() then
     M.TimedMatch = require(script.Server.TimedMatch)
     M.LeaderboardService = require(script.Server.LeaderboardServiceServer)
     M.DuelResult = require(script.Server.DuelResult)
+    M.StandingsResult = require(script.Server.StandingsResult)
 
     -- Managers that listen to events and execute logic
     require(script.Server.HubSessionManager)
@@ -47,6 +48,8 @@ elseif RunService:IsClient() then
     M.FlipCard = require(script.Client.FlipCard)
     M.CardBackTransition = require(script.Client.CardBackTransition)
     M.Sequence = require(script.Client.Sequence)
+    M.OutDialog = require(script.Client.OutDialog)
+    M.StandingsCard = require(script.Client.StandingsCard)
 
     -- UI and logic modules
     require(script.Client.BackgroundManager)
