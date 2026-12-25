@@ -1,4 +1,4 @@
--- MatchHeader - 对局界面顶部中间的回合和倒计时。
+-- MatchHeader - 对局界面顶部的回合和倒计时。
 
 local RunService = game:GetService("RunService")
 
@@ -9,9 +9,43 @@ MatchHeader.__index = MatchHeader
 
 local URGENT = 10 -- 剩余秒数不多于它时变红
 
--- position 是上沿中点
-function MatchHeader.new(parent, position: UDim2)
-    local self = setmetatable({ deadline = nil }, MatchHeader)
+-- 窄的一种：上面一块只有倒计时，下面一块写回合和 note，给两侧座位让地方
+local function createStacked(self, parent, position: UDim2, note: string)
+    local function block(name: string, y: number, height: number, color: Color3)
+        return UI.createFrame({
+            name = name,
+            parent = parent,
+            anchorPoint = Vector2.new(0.5, 0),
+            position = position + UDim2.fromOffset(0, y),
+            size = UDim2.fromOffset(122, height),
+            backgroundColor = color,
+            corner = true,
+            cornerRadius = UDim.new(0, 10),
+            stroke = true,
+            strokeThickness = 3,
+        })
+    end
+    self.pill = block("Header", 0, 48, UI.Colors.Paper)
+    self.timer = UI.createLabel({ name = "Timer", parent = self.pill, text = "", textSize = 30, font = UI.Fonts.Display })
+    self.title = UI.createLabel({
+        name = "Round",
+        parent = block("HeaderNote", 53, 42, UI.Colors.PaperDark),
+        text = "",
+        textSize = 17,
+        font = UI.Fonts.Heavy,
+    })
+end
+
+-- position 是上沿中点。note 不为空时用窄的一种
+function MatchHeader.new(parent, position: UDim2, note: string?)
+    local self = setmetatable({ deadline = nil, note = note }, MatchHeader)
+    self.connection = RunService.Heartbeat:Connect(function()
+        self:_tick()
+    end)
+    if note then
+        createStacked(self, parent, position, note)
+        return self
+    end
     self.pill = UI.createFrame({
         name = "Header",
         parent = parent,
@@ -40,9 +74,6 @@ function MatchHeader.new(parent, position: UDim2)
         textSize = 28,
         font = UI.Fonts.Display,
     })
-    self.connection = RunService.Heartbeat:Connect(function()
-        self:_tick()
-    end)
     return self
 end
 
@@ -57,6 +88,14 @@ end
 -- 没有截止时间时只显示回合，居中
 function MatchHeader:set(round: number, deadline: number?)
     self.deadline = deadline
+    if self.note then
+        self.title.Text = "Round " .. round .. "\n" .. self.note
+        if not deadline then
+            self.timer.Text = "Reveal"
+            self.timer.TextColor3 = UI.Colors.Ink
+        end
+        return
+    end
     self.title.Text = "Round " .. round
     self.title.Size = UDim2.fromScale(if deadline then 0.62 else 1, 1)
     self.timer.Visible = deadline ~= nil

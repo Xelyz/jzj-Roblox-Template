@@ -50,6 +50,10 @@ elseif RunService:IsClient() then
     M.Sequence = require(script.Client.Sequence)
     M.OutDialog = require(script.Client.OutDialog)
     M.StandingsCard = require(script.Client.StandingsCard)
+    M.StandingsGame = require(script.Client.StandingsGame)
+    M.TablePieces = require(script.Client.TablePieces)
+    M.NamePlate = require(script.Client.NamePlate)
+    M.SeatRing = require(script.Client.SeatRing)
 
     -- UI and logic modules
     require(script.Client.BackgroundManager)
