@@ -18,6 +18,7 @@ if RunService:IsServer() then
     M.MatchService = require(script.Server.MatchService)
     M.TimedMatch = require(script.Server.TimedMatch)
     M.LeaderboardService = require(script.Server.LeaderboardServiceServer)
+    M.DuelResult = require(script.Server.DuelResult)
 
     -- Managers that listen to events and execute logic
     require(script.Server.HubSessionManager)
@@ -38,6 +39,10 @@ elseif RunService:IsClient() then
     M.Transition = require(script.Client.Transition)
     M.ResultActions = require(script.Client.ResultActions)
     M.FeedbackButton = require(script.Client.FeedbackButton)
+    M.FocusButton = require(script.Client.FocusButton)
+    M.MatchHeader = require(script.Client.MatchHeader)
+    M.ResultCard = require(script.Client.ResultCard)
+    M.SoundBank = require(script.Client.SoundBank)
 
     -- UI and logic modules
     require(script.Client.BackgroundManager)
