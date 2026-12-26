@@ -54,6 +54,8 @@ elseif RunService:IsClient() then
     M.TablePieces = require(script.Client.TablePieces)
     M.NamePlate = require(script.Client.NamePlate)
     M.SeatRing = require(script.Client.SeatRing)
+    M.Modal = require(script.Client.Modal)
+    M.HpBar = require(script.Client.HpBar)
 
     -- UI and logic modules
     require(script.Client.BackgroundManager)
