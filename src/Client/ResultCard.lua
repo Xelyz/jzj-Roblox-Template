@@ -49,10 +49,15 @@ local function createRow(parent, order: number, entry: Row)
     })
 end
 
--- config: parent（ScreenGui）, won, subtitle, rows（赢家会排在前面）, cleanup
-function ResultCard.create(config: { parent: Instance, won: boolean, subtitle: string, rows: { Row }, cleanup: () -> () })
+-- config: parent（ScreenGui）, won, draw（平局，优先于 won）, subtitle, rows（赢家会排在前面）, cleanup
+function ResultCard.create(config: { parent: Instance, won: boolean, draw: boolean?, subtitle: string, rows: { Row }, cleanup: () -> () })
     local Colors, Fonts = UI.Colors, UI.Fonts
-    local title, accent = if config.won then "You Win!" else "You Lose", if config.won then Colors.Green else Colors.Red
+    local title, accent = "You Lose", Colors.Red
+    if config.draw then
+        title, accent = "Draw", Colors.Honey
+    elseif config.won then
+        title, accent = "You Win!", Colors.Green
+    end
 
     local overlay = Instance.new("TextButton")
     overlay.Name = "ResultOverlay"

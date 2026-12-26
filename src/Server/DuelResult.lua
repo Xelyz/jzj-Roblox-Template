@@ -1,12 +1,12 @@
--- DuelResult - 分出一个赢家的对局怎么收尾：记战绩、发 GameFinishedNotification。
+-- DuelResult - 两人分胜负的对局怎么收尾：记战绩、发 GameFinishedNotification。
 -- 用法：TimedMatch.start({ ..., onOver = DuelResult(function(state) return state.winner end) })
--- winnerOf 返回赢家的 tostring(UserId)。
+-- winnerOf 返回赢家的 tostring(UserId)；平局返回 nil，双方并列第一，战绩都记一场负（和 OverBid、大海战一致）。
 
 local Root = script.Parent.Parent
 local SignalManager = require(Root.SignalManager)
 local LeaderboardService = require(Root.Server.LeaderboardServiceServer)
 
-return function(winnerOf: (state: any) -> string)
+return function(winnerOf: (state: any) -> string?)
     local GameFinishedNotification = SignalManager.GetBindable("GameFinishedNotification")
 
     return function(matchId: string, match)
@@ -19,7 +19,7 @@ return function(winnerOf: (state: any) -> string)
             else
                 LeaderboardService.RecordLoss(player)
             end
-            table.insert(standings, { userId = player.UserId, rank = if won then 1 else 2 })
+            table.insert(standings, { userId = player.UserId, rank = if won or winner == nil then 1 else 2 })
         end
         GameFinishedNotification:Fire({ matchId = matchId, players = match.players, standings = standings })
     end

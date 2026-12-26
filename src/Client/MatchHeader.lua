@@ -101,6 +101,16 @@ function MatchHeader:set(round: number, deadline: number?)
     self.timer.Visible = deadline ~= nil
 end
 
+-- 不写回合，改写一句话（如 “Your turn”），胶囊加宽。只用于宽的一种
+function MatchHeader:setText(text: string, deadline: number?)
+    self:set(0, deadline)
+    self.pill.Size = UDim2.fromOffset(400, 48)
+    self.title.Text = text
+    self.title.Size = UDim2.fromScale(if deadline then 0.72 else 1, 1)
+    self.timer.Position = UDim2.fromScale(0.72, 0)
+    self.timer.Size = UDim2.fromScale(0.26, 1)
+end
+
 function MatchHeader:destroy()
     self.connection:Disconnect()
 end
